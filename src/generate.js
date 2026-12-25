@@ -111,9 +111,7 @@ export function generate(ast, opts) {
   const imp = m => imports.add(m);
   const use = h => {
     if (need.includes(h)) return h;
-    const [deps, , imps] = HELPERS[lang][h];
-    deps.forEach(use);
-    (imps || []).forEach(imp);
+    HELPERS[lang][h][0].forEach(use);
     if (!need.includes(h)) need.push(h);
     return h;
   };
@@ -682,7 +680,13 @@ export function generate(ast, opts) {
 
   const expression = givesList(ast) ? listCode(ast) : gen(ast).c;
   if (givesList(ast)) warns.add('This formula returns one value per row, so the result is a list.');
-  return { expression, inputs, helpers: need, imports: [...imports], warnings: [...warns], unsupported: [...unsupported] };
+  // A shorter form can replace a helper after it was asked for: '@' in text instead of search('@', text)
+  const called = new Set();
+  const keep = h => { if (!called.has(h)) { called.add(h); HELPERS[lang][h][0].forEach(keep); } };
+  need.filter(h => new RegExp('\\b' + h + '\\b').test(expression)).forEach(keep);
+  const helpers = need.filter(h => called.has(h));
+  helpers.forEach(h => (HELPERS[lang][h][2] || []).forEach(imp));
+  return { expression, inputs, helpers, imports: [...imports], warnings: [...warns], unsupported: [...unsupported] };
 }
 
 export const supported = () => [...EACH, ...words('SUM PRODUCT MIN MAX AVERAGE MEDIAN COUNT COUNTA COUNTBLANK VAR VAR.S VARP VAR.P STDEV STDEV.S STDEVP STDEV.P LARGE SMALL RANK RANK.EQ PI RAND RANDBETWEEN AND OR XOR TRUE FALSE CONCATENATE CONCAT TEXTJOIN TODAY NOW SUMIF SUMIFS COUNTIF COUNTIFS AVERAGEIF AVERAGEIFS MAXIFS MINIFS SUMPRODUCT VLOOKUP XLOOKUP MATCH INDEX LET')].sort();

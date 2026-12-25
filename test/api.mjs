@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { FormulaError, convert, supportedFunctions } from '../index.js';
+import { CASES } from './cases.mjs';
 
 const cli = fileURLToPath(new URL('../cli.js', import.meta.url));
 const run = (args, input = '') => { const r = spawnSync(process.execPath, [cli, ...args], { input, encoding: 'utf8' }); return { out: r.stdout, err: r.stderr, code: r.status }; };
@@ -45,6 +46,19 @@ test('operator precedence is Excel precedence', () => {
   assert.equal(js('=2^3^2', []), 64);
   assert.equal(js('=50%*4', []), 2);
   assert.equal(js('="a"&1+2', []), 'a3');
+});
+
+test('only the helpers, imports and inputs that the code uses', () => {
+  for (const to of ['js', 'python', 'php']) {
+    assert.doesNotMatch(convert('=ISNUMBER(SEARCH("@",A2))', { to }).code, /(function|def) search/);
+    for (const { f } of CASES) {
+      const { code, inputs, expression } = convert(f, { to });
+      const uses = name => code.match(new RegExp('\\b' + name + '\\b', 'g')).length > 1;
+      for (const [, name] of code.matchAll(/^(?:function|def) (\w+)\(/gm)) assert.ok(name === 'calculate' || uses(name), `${to}: ${name} in ${f}`);
+      for (const [, names] of code.matchAll(/^(?:from \w+ )?import (.+)$/gm)) for (const name of names.split(', ')) assert.ok(uses(name), `${to}: import ${name} in ${f}`);
+      for (const { name } of inputs) assert.match(expression, new RegExp('\\b' + name + '\\b'), `${to}: ${name} in ${f}`);
+    }
+  }
 });
 
 test('ignoreCase', () => {
