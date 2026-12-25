@@ -1,0 +1,55 @@
+{
+  "name": "excel-formula-to-code",
+  "version": "0.1.0",
+  "description": "Convert Excel formulas to readable JavaScript, Python, PHP and SQL (MySQL, PostgreSQL, SQL Server). Library and command line tool, zero dependencies.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "bin": {
+    "excel-formula-to-code": "cli.js"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "cli.js",
+    "src"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18.3"
+  },
+  "scripts": {
+    "test": "node test/api.mjs && node test/run.mjs"
+  },
+  "keywords": [
+    "excel",
+    "formula",
+    "converter",
+    "transpiler",
+    "spreadsheet",
+    "google-sheets",
+    "javascript",
+    "python",
+    "php",
+    "sql",
+    "mysql",
+    "postgresql",
+    "sql-server",
+    "code-generator",
+    "cli"
+  ],
+  "author": "Madhushanka Rathnayake",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devpack-app/excel-formula-to-code.git"
+  },
+  "bugs": "https://github.com/devpack-app/excel-formula-to-code/issues",
+  "homepage": "https://github.com/devpack-app/excel-formula-to-code#readme"
+}
