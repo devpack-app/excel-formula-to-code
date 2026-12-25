@@ -120,10 +120,11 @@ I put 549 formulas into a real copy of Excel 2016, over a sheet with awkward dat
 | PHP | 7.4 and 8.1 | 546 of 547 |
 | SQL, MySQL dialect | MySQL 5.7 and MariaDB 10.3 | 474 of 510 |
 | SQL, SQL Server dialect | SQL Server 2008 | 403 of 435 |
-| SQL, PostgreSQL dialect | not run yet | |
+| SQL, PostgreSQL dialect | PostgreSQL 19 (PGlite) | 433 of 512 |
 
-- The two formulas missing from the first rows use `SUMSQ` and `PMT`, which are not translated. For SQL, 39 formulas are not translated.
-- Every mismatch is listed with its reason in [`test/known.mjs`](test/known.mjs). In SQL the largest group comes from one test column that mixes numbers, text and `TRUE`, which a database column can't hold.
+- The two formulas missing from the first rows use `SUMSQ` and `PMT`, which are not translated. For SQL, 37 to 39 formulas are not translated.
+- Every mismatch is listed with its reason in [`test/known.mjs`](test/known.mjs). A large group in SQL comes from one test column that mixes numbers, text and `TRUE`, which a database column can't hold.
+- PostgreSQL has the most mismatches because it is the strictest. It compares two text columns with case (20 formulas), doesn't accept a number as a condition, and stops the query on `SQRT(-1)` or on text that isn't a number.
 - 75 more SQL Server formulas use `CONCAT`, `FORMAT`, `TRY_CAST`, `EOMONTH`, `STRING_AGG` or `OFFSET … FETCH`. My test server is too old for those, so that output is **not verified**.
 - Excel 2016 has no `XLOOKUP`, `IFS`, `SWITCH`, `TEXTJOIN`, `CONCAT`, `LET`, `MAXIFS` or `MINIFS`. For those, Excel calculated an equivalent formula built from older functions.
 
@@ -147,7 +148,7 @@ An unknown function is kept as a call, marked with a `TODO` comment and returned
 ## Limits
 
 - **One formula at a time.** It does not open `.xlsx` files, follow references to other formulas or build a dependency graph.
-- **Case.** Excel's `=` ignores case. The default output uses `===`, `==` or `=` because it is easier to read. Set `ignoreCase` to match Excel. Lookups and `SUMIFS` criteria ignore case in JavaScript, Python and PHP; in SQL your collation decides.
+- **Case.** Excel's `=` ignores case. The default output uses `===`, `==` or `=` because it is easier to read. Set `ignoreCase` to match Excel. Lookups and `SUMIFS` criteria ignore case in JavaScript, Python and PHP; in SQL your collation decides. In the PostgreSQL dialect, `ignoreCase` covers comparisons with a fixed text; for two columns, use `LOWER()` or a case-insensitive collation.
 - **TEXT** understands formats such as `0.00`, `#,##0`, `0%`, `$#,##0.00` and `yyyy-mm-dd`, not every custom format.
 - **SQL works on columns.** A cell is a column of the current row and a range is the whole column, so add a `WHERE` clause if the table has rows outside the range. Cells from different rows need `LAG()` or `LEAD()`.
 - **Errors in SQL are NULL.** `IFERROR` becomes `COALESCE`, and an `IF` without an else value gives `NULL` instead of `FALSE`.

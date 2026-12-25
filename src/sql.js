@@ -142,7 +142,8 @@ export function generateSql(ast, opts) {
   const out = x => (x.b && ms ? val(x) : x); // SQL Server cannot return a condition
   const cond = x => {
     if (x.b) return x.lit !== undefined && ms ? B(x.lit ? '1 = 1' : '1 = 0', P.CMP) : x;
-    if (my || (pg && x.cell)) return x;
+    if (my) return x;
+    if (pg && x.cell) { warns.add(`PostgreSQL needs a boolean here. If ${x.c} holds numbers, write ${x.c} <> 0.`); return x; }
     return B(`${w(x, P.CMP + 1)} <> 0`, P.CMP);
   };
   const num = x => (x.b ? val(x) : x.s ? toNumber(x) : x);
@@ -163,8 +164,13 @@ export function generateSql(ast, opts) {
     // MySQL's CONCAT returns NULL when one part is NULL; CONCAT_WS skips it, like Excel does with a blank cell
     return S(my ? (xs.every(x => x.lit !== undefined) ? `CONCAT(${parts.join(', ')})` : `CONCAT_WS('', ${parts.join(', ')})`) : `CONCAT(${parts.join(', ')})`);
   };
+  // PostgreSQL wants whole numbers for days, positions and lengths, and does not convert other numbers itself
+  const isInt = x => x.i || /^-?\d+$/.test(x.c);
+  const int = x => (pg && !isInt(x) ? N(`CAST(${x.c} AS INT)`, P.ATOM, { i: true }) : x);
+  const asText = x => (pg && x.n ? S(`CAST(${x.c} AS TEXT)`) : x);
+  const whole = n => int(num(gen(n))).c;
   const literal = x => /^\d+(\.\d+)?$/.test(x.c);
-  const minus1 = x => (/^\d+$/.test(x.c) ? N(String(+x.c - 1)) : x.p === P.ADD && / \+ 1$/.test(x.c) ? N(x.c.slice(0, -4), P.ADD) : N(`${w(x, P.ADD)} - 1`, P.ADD));
+  const minus1 = x => (/^\d+$/.test(x.c) ? N(String(+x.c - 1)) : x.p === P.ADD && / \+ 1$/.test(x.c) ? N(x.c.slice(0, -4), P.ADD, { i: x.i }) : N(`${w(x, P.ADD)} - 1`, P.ADD, { i: x.i }));
 
   function math(op, x, y) {
     if ((x.d || y.d) && (op === '+' || op === '-')) {
@@ -173,7 +179,7 @@ export function generateSql(ast, opts) {
         const [date, days] = x.d ? [x, num(y)] : [y, num(x)];
         if (my) return D(`DATE_${op === '+' ? 'ADD' : 'SUB'}(${date.c}, INTERVAL ${w(days, P.ADD)} DAY)`);
         if (ms) return D(`DATEADD(DAY, ${op === '-' ? `-${w(days, P.UN + 1)}` : days.c}, ${date.c})`);
-        return D(`${w(date, P.ADD)} ${op} ${w(days, P.ADD + 1)}`, P.ADD);
+        return D(`${w(date, P.ADD)} ${op} ${w(int(days), P.ADD + 1)}`, P.ADD);
       }
     }
     x = num(x); y = num(y);
@@ -186,13 +192,14 @@ export function generateSql(ast, opts) {
       return N(`${left} / ${divisor}`, P.MUL);
     }
     const p = op === '*' ? P.MUL : P.ADD;
-    return N(`${w(x, p)} ${op} ${w(y, p + 1)}`, p);
+    return N(`${w(x, p)} ${op} ${w(y, p + 1)}`, p, { i: isInt(x) && isInt(y) });
   }
   const lower = x => S(`LOWER(${x.c})`);
   function equals(x, y, yes = true) {
     if ((x.s || y.s) && pg && opts.ignoreCase) { x = lower(x); y = lower(y); }
     if (x.b || y.b) { x = val(x); y = val(y); if (pg && x.lit === undefined) { x = x.c === 'TRUE' ? N('1') : x; y = y.c === 'TRUE' && !x.cell ? N('1') : y; } }
     if (pg && !opts.ignoreCase && [x, y].some(z => z.lit !== undefined && /[A-Za-z]/.test(z.lit))) caseNote();
+    if (pg && opts.ignoreCase && x.cell && y.cell) warns.add('Two columns are compared as they are, with case. Use LOWER() on both, or a case-insensitive collation, if they hold text that differs in case.');
     return B(`${w(x, P.CMP + 1)} ${yes ? '=' : '<>'} ${w(y, P.CMP + 1)}`, P.CMP);
   }
   const caseNote = () => warns.add('Excel ignores case when it compares text, PostgreSQL does not. Turn on ignoreCase to compare with LOWER() and ILIKE.');
@@ -205,7 +212,8 @@ export function generateSql(ast, opts) {
       if (list) return B(`${w(gen(one), P.CMP + 1)} ${op === '=' ? 'IN' : 'NOT IN'} (${list.rows.flat().map(x => gen(x).c).join(', ')})`, P.CMP);
       return equals(gen(l), gen(r), op === '=');
     }
-    const x = num2(gen(l)), y = num2(gen(r));
+    let x = num2(gen(l)), y = num2(gen(r));
+    if ((x.s || y.s) && pg && opts.ignoreCase) { x = lower(x); y = lower(y); }
     return B(`${w(x, P.CMP + 1)} ${op} ${w(y, P.CMP + 1)}`, P.CMP);
   }
   const num2 = x => (x.b ? val(x) : x);
@@ -241,7 +249,7 @@ export function generateSql(ast, opts) {
     }
     const value = only ? gen(only) : concat(parts.map(gen));
     if (value.b && value.lit !== undefined) return B(`${col.c} = ${val(value).c}`, P.CMP);
-    if (op !== '<>' && op !== '=') return orBlank(`${col.c} ${op} ${w(val(value), P.CMP + 1)}`);
+    if (op !== '<>' && op !== '=') return orBlank(value.s && pg && opts.ignoreCase ? `${lower(col).c} ${op} ${lower(value).c}` : `${col.c} ${op} ${w(val(value), P.CMP + 1)}`);
     return orBlank(equals(col, val(value), op !== '<>').c);
   }
   const likePattern = s => s.replace(/~([*?~])|[%_*?\\[]/g, (m, esc) => esc || (m === '*' ? '%' : m === '?' ? '_' : m === '[' && !ms ? m : '\\' + m));
@@ -311,6 +319,7 @@ export function generateSql(ast, opts) {
   };
   const datePart = part => n => N(pg ? `EXTRACT(${part} FROM ${gen(n[0]).c})` : `${part}(${gen(n[0]).c})`);
   const round = (x, d) => N(`ROUND(${forRound(x)}, ${d})`);
+  const count = n => (n ? whole(n) : '1');
   const makeDate = ([y, m, d]) => {
     if ([y, m, d].every(x => /^\d+$/.test(x.c)) && +m.c >= 1 && +m.c <= 12 && +d.c >= 1 && +d.c <= new Date(+y.c, +m.c, 0).getDate()) {
       const iso = `'${y.c.padStart(4, '0')}-${m.c.padStart(2, '0')}-${d.c.padStart(2, '0')}'`;
@@ -375,7 +384,7 @@ export function generateSql(ast, opts) {
         return sub ? { ...N('COUNT(*) + 1'), where } : N(`COUNT(${when(where, 1)}) + 1`, P.ADD);
       });
     },
-    ROUND: n => round(abs(n[0]), n[1] ? gen(n[1]).c || '0' : '0'),
+    ROUND: n => round(abs(n[0]), n[1] && n[1].t !== 'empty' ? whole(n[1]) : '0'),
     ROUNDUP: n => toward(n, 'CEILING'),
     ROUNDDOWN: n => toward(n, 'FLOOR'),
     TRUNC: n => toward(n, 'FLOOR'),
@@ -420,7 +429,7 @@ export function generateSql(ast, opts) {
       else warns.add('IF without an "else" value gives NULL here, where Excel gives FALSE.');
       const v = sameType(values), s = tests.map((t, i) => `WHEN ${t} THEN ${v[i].c}`).join(' ') + (rest ? ` ELSE ${v[v.length - 1].c}` : '');
       const kinds = [n[1], rest].filter(Boolean).map(x => isDate(x, dates));
-      return A(`CASE ${s} END`, P.ATOM, { s: v.every(x => x.s), n: v.every(x => x.n), d: kinds.length === 2 && kinds.every(Boolean) });
+      return A(`CASE ${s} END`, P.ATOM, { b: pg && v.every(x => x.b), s: v.every(x => x.s), n: v.every(x => x.n), d: kinds.length === 2 && kinds.every(Boolean) });
     },
     IFS(n) {
       let s = 'CASE';
@@ -434,8 +443,9 @@ export function generateSql(ast, opts) {
     SWITCH(n) {
       const rest = n.slice(1), odd = rest.length % 2 === 1, asIfs = n[0].t === 'bool' && n[0].v;
       const v = sameType(rest.filter((_, i) => i % 2 || i === rest.length - 1).map(x => out(gen(x))));
-      let s = asIfs ? 'CASE' : `CASE ${out(gen(n[0])).c}`;
-      for (let i = 0; i + 1 < rest.length; i += 2) s += ` WHEN ${asIfs ? cond(gen(rest[i])).c : out(gen(rest[i])).c} THEN ${v[i / 2].c}`;
+      const fold = pg && opts.ignoreCase && !asIfs && rest.some((x, i) => i % 2 === 0 && i + 1 < rest.length && x.t === 'str') ? lower : x => x;
+      let s = asIfs ? 'CASE' : `CASE ${fold(out(gen(n[0]))).c}`;
+      for (let i = 0; i + 1 < rest.length; i += 2) s += ` WHEN ${asIfs ? cond(gen(rest[i])).c : fold(out(gen(rest[i]))).c} THEN ${v[i / 2].c}`;
       return A(s + (odd ? ` ELSE ${v[v.length - 1].c}` : '') + ' END', P.ATOM, { s: v.every(x => x.s), n: v.every(x => x.n) });
     },
     CHOOSE(n) {
@@ -479,12 +489,13 @@ export function generateSql(ast, opts) {
       const skip = !(n[1].t === 'empty' || ((n[1].t === 'bool' || n[1].t === 'num') && !n[1].v));
       return joined(gen(n[0]), n.slice(2), skip);
     },
-    LEFT: n => S(`LEFT(${gen(n[0]).c}, ${n[1] ? gen(n[1]).c : 1})`),
-    RIGHT: n => S(`RIGHT(${gen(n[0]).c}, ${n[1] ? gen(n[1]).c : 1})`),
-    MID: n => S(`SUBSTRING(${n.map(x => gen(x).c).join(', ')})`),
+    LEFT: n => S(`LEFT(${asText(gen(n[0])).c}, ${count(n[1])})`),
+    RIGHT: n => S(`RIGHT(${asText(gen(n[0])).c}, ${count(n[1])})`),
+    MID: n => S(`SUBSTRING(${asText(gen(n[0])).c}, ${whole(n[1])}, ${whole(n[2])})`),
     LEN(n) {
       if (ms) warns.add('LEN ignores spaces at the end in SQL Server.');
-      return N(by(`COALESCE(CHAR_LENGTH(${gen(n[0]).c}), 0)`, `COALESCE(LENGTH(${gen(n[0]).c}), 0)`, `COALESCE(LEN(${gen(n[0]).c}), 0)`));
+      const x = asText(gen(n[0])).c;
+      return N(`COALESCE(${by('CHAR_LENGTH', 'LENGTH', 'LEN')}(${x}), 0)`, P.ATOM, { i: true });
     },
     UPPER: n => S(`UPPER(${gen(n[0]).c})`),
     LOWER: n => S(`LOWER(${gen(n[0]).c})`),
@@ -493,18 +504,18 @@ export function generateSql(ast, opts) {
       warns.add('SQL trims the ends only; Excel TRIM also collapses repeated spaces inside the text.');
       return S(ms ? `LTRIM(RTRIM(${gen(n[0]).c}))` : `TRIM(${gen(n[0]).c})`);
     },
-    SUBSTITUTE: n => (n[3] ? null : S(`REPLACE(${gen(n[0]).c}, ${gen(n[1]).c}, ${gen(n[2]).c})`)),
+    SUBSTITUTE: n => (n[3] ? null : S(`REPLACE(${n.map(x => asText(gen(x)).c).join(', ')})`)),
     REPLACE(n) {
       const [x, from, size, to] = n.map(gen);
-      if (pg) return S(`OVERLAY(${x.c} PLACING ${to.c} FROM ${from.c} FOR ${size.c})`);
+      if (pg) return S(`OVERLAY(${asText(x).c} PLACING ${asText(to).c} FROM ${int(from).c} FOR ${int(size).c})`);
       // INSERT() and STUFF() do nothing when the position is one past the end, Excel appends the text
       const rest = literal(from) && literal(size) ? String(+from.c + +size.c) : `${w(from, P.ADD)} + ${w(size, P.ADD + 1)}`;
       return concat([S(`LEFT(${x.c}, ${minus1(from).c})`), ...(to.lit === '' ? [] : [to]), S(`SUBSTRING(${x.c}, ${rest}${ms ? `, LEN(${x.c})` : ''})`)]);
     },
     // 0 (not found) becomes NULL, so that it behaves like Excel's #VALUE! in everything built on it
-    FIND: n => { const p = positionOf(n, false); return p && N(`NULLIF(${p.c}, 0)`); },
-    SEARCH: n => { const p = positionOf(n, true); return p && N(`NULLIF(${p.c}, 0)`); },
-    REPT: n => S(`${ms ? 'REPLICATE' : 'REPEAT'}(${gen(n[0]).c}, ${gen(n[1]).c})`),
+    FIND: n => { const p = positionOf(n, false); return p && N(`NULLIF(${p.c}, 0)`, P.ATOM, { i: true }); },
+    SEARCH: n => { const p = positionOf(n, true); return p && N(`NULLIF(${p.c}, 0)`, P.ATOM, { i: true }); },
+    REPT: n => S(`${ms ? 'REPLICATE' : 'REPEAT'}(${asText(gen(n[0])).c}, ${whole(n[1])})`),
     VALUE(n) {
       if (!ms) warns.add(my ? 'MySQL turns text that is not a number into 0 instead of an error.' : 'PostgreSQL stops the query when the text is not a number.');
       return toNumber(gen(n[0]));
@@ -515,7 +526,7 @@ export function generateSql(ast, opts) {
     },
     CHAR(n) {
       if (n[0].t === 'num' && n[0].v > 0 && n[0].v < 128) { const c = String.fromCharCode(n[0].v); return A(str(c), P.ATOM, { s: true, lit: c }); }
-      return S(`${pg ? 'CHR' : 'CHAR'}(${gen(n[0]).c})`);
+      return S(`${pg ? 'CHR' : 'CHAR'}(${whole(n[0])})`);
     },
     TEXT(n) {
       const f = n[1] && n[1].t === 'str' ? n[1].v : null, nf = numberFormat(f);
@@ -536,8 +547,8 @@ export function generateSql(ast, opts) {
       else s = `TO_CHAR(${size.c}, 'FM${group ? '999,999,999,999,990' : '9'.repeat(Math.max(0, 15 - digits)) + '0'.repeat(digits)}${decimals ? '.' + '0'.repeat(decimals) : ''}')`;
       if (my && digits > 1) {
         if (decimals || prefix) return null;
-        const whole = `CAST(ABS(ROUND(${v.c})) AS CHAR)`;
-        s = `LPAD(${whole}, GREATEST(${digits}, CHAR_LENGTH(${whole})), '0')`;
+        const abs0 = `CAST(ABS(ROUND(${v.c})) AS CHAR)`;
+        s = `LPAD(${abs0}, GREATEST(${digits}, CHAR_LENGTH(${abs0})), '0')`;
         return S(`CONCAT(${when(`${w(v, P.CMP + 1)} < 0`, "'-'", "''")}, ${s}${suffix ? ', ' + str(suffix) : ''})`);
       }
       if (!prefix && !suffix) return S(s);
@@ -661,7 +672,7 @@ export function generateSql(ast, opts) {
   function toward(n, fn) {
     const x = abs(n[0]), d = n[1] && n[1].t !== 'empty' ? gen(n[1]) : N('0');
     if (fn === 'FLOOR' && my) return N(`TRUNCATE(${x.c}, ${d.c})`);
-    if (fn === 'FLOOR' && pg) return N(`TRUNC(${forRound(x)}, ${d.c})`);
+    if (fn === 'FLOOR' && pg) return N(`TRUNC(${forRound(x)}, ${int(d).c})`);
     if (fn === 'FLOOR') return N(`ROUND(${x.c}, ${d.c}, 1)`);
     if (d.c === '0') return N(`SIGN(${x.c}) * CEILING(ABS(${x.c}))`, P.MUL);
     if (n[1].t !== 'num') return N(`SIGN(${x.c}) * CEILING(ABS(${x.c}) * POWER(10.0, ${d.c})) / POWER(10.0, ${d.c})`, P.MUL);

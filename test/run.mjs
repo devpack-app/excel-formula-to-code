@@ -3,7 +3,7 @@
 //   node test/run.mjs                 JavaScript, plus Python and PHP when they are installed
 //   node test/run.mjs --only js,py
 //   PHP_BIN=/path/to/php PHP_ARGS="-d extension=mbstring" node test/run.mjs --only php
-//   MYSQL_DSN / SQLSERVER_DSN         see sql.mjs
+//   MYSQL_DSN / PGLITE / SQLSERVER_DSN         see sql.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,6 +26,7 @@ const RUNNERS = {
   py: { run: jobs => runPy(jobs, PYTHON), on: () => has(PYTHON, ['--version']) },
   php: { run: jobs => runPhp(jobs, PHP, PHP_ARGS), on: () => has(PHP, ['-r', 'exit(PHP_VERSION_ID >= 70400 ? 0 : 1);']) },
   mysql: { run: jobs => runSql('mysql', jobs), on: () => !!process.env.MYSQL_DSN, sql: true },
+  postgresql: { run: jobs => runSql('postgresql', jobs), on: () => !!process.env.PGLITE, sql: true },
   sqlserver: { run: jobs => runSql('sqlserver', jobs), on: () => !!process.env.SQLSERVER_DSN, sql: true },
 };
 
@@ -53,7 +54,7 @@ async function check(name) {
     if (row < 0) return;
     const line = `${f}\n      row ${row + 2}: got ${JSON.stringify(got.length === 1 ? got[0] : got[row])}, Excel says ${JSON.stringify(want[row])}`;
     const why = (KNOWN[name] || {})[f] || (r.sql ? mixedColumn(f) : undefined);
-    if (why) known.push(`${f}  (${why})`); else wrong.push(line + (verbose ? '\n' + code : ''));
+    if (why) known.push(`${f}  (${why})  got ${JSON.stringify(got.length === 1 ? got[0] : got[row])}, Excel ${JSON.stringify(want[row])}`); else wrong.push(line + (verbose ? '\n' + code : ''));
   });
   const run = jobs.length - noted.length;
   let out = `${name}: ${run - wrong.length - known.length} of ${run} formulas match Excel (${values} values checked), ${wrong.length} wrong, ${known.length} known differences, ${skipped.length} not translated`;
