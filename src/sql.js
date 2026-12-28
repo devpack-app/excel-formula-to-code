@@ -130,6 +130,7 @@ export function generateSql(ast, opts) {
     const { select, where, order, exists } = build(); scope = null;
     const from = `FROM ${table}${table === main ? ' t' : ''} WHERE ${where}`;
     if (exists) return B(`EXISTS (SELECT 1 ${from})`);
+    warns.add(`If the lookup column has duplicates, SQL can return any of the matching rows, but Excel takes the ${order ? 'last' : 'first'} one. Keep that column unique, or add your row order to the ORDER BY.`);
     return A(`(SELECT ${ms ? 'TOP 1 ' : ''}${select} ${from}${order ? ` ORDER BY ${order}` : ''}${ms ? '' : ' LIMIT 1'})`);
   }
 

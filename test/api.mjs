@@ -61,6 +61,29 @@ test('only the helpers, imports and inputs that the code uses', () => {
   }
 });
 
+test('a SQL lookup warns about duplicate keys', () => {
+  const warned = (f, options) => convert(f, options).warnings.filter(w => /duplicates/.test(w));
+  const exact = ['=VLOOKUP(A2,Products!A:C,3,FALSE)', '=XLOOKUP(A2,Products!A:A,Products!C:C)', '=INDEX(Products!C:C,MATCH(A2,Products!A:A,0))'];
+  for (const dialect of ['mysql', 'postgresql', 'sqlserver']) {
+    for (const f of exact) {
+      assert.equal(warned(f, { to: 'sql', dialect }).length, 1, f);
+      assert.match(warned(f, { to: 'sql', dialect })[0], /takes the first one/);
+    }
+    assert.match(warned('=VLOOKUP(A2,Products!A:C,3,TRUE)', { to: 'sql', dialect })[0], /takes the last one/);
+    // Duplicates do not change a yes or no answer
+    assert.equal(warned('=ISNUMBER(MATCH(A2,Products!A:A,0))', { to: 'sql', dialect }).length, 0);
+    assert.equal(warned('=SUMIFS(C:C,A:A,"x")', { to: 'sql', dialect }).length, 0);
+  }
+  for (const to of ['js', 'python', 'php']) for (const f of exact) assert.equal(warned(f, { to }).length, 0, f);
+});
+
+test('duplicate keys: the generated JavaScript takes the same row as Excel', () => {
+  const run = (f, ...values) => new Function('...values', convert(f, { to: 'js' }).code + '\nreturn calculate(...values);')(...values);
+  const rows = [['A100', 'x', 10], ['A100', 'x', 12], ['B200', 'x', 20]];
+  assert.equal(run('=VLOOKUP(A2,Products!A:C,3,FALSE)', 'A100', rows), 10);
+  assert.equal(run('=VLOOKUP(A2,Products!A:C,3,TRUE)', 'A100', rows), 12);
+});
+
 test('ignoreCase', () => {
   assert.equal(js('=A1="north"', ['North']), false);
   assert.equal(js('=A1="north"', ['North'], { ignoreCase: true }), true);

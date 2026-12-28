@@ -151,6 +151,7 @@ An unknown function is kept as a call, marked with a `TODO` comment and returned
 - **Case.** Excel's `=` ignores case. The default output uses `===`, `==` or `=` because it is easier to read. Set `ignoreCase` to match Excel. Lookups and `SUMIFS` criteria ignore case in JavaScript, Python and PHP; in SQL your collation decides. In the PostgreSQL dialect, `ignoreCase` covers comparisons with a fixed text; for two columns, use `LOWER()` or a case-insensitive collation.
 - **TEXT** understands formats such as `0.00`, `#,##0`, `0%`, `$#,##0.00` and `yyyy-mm-dd`, not every custom format.
 - **SQL works on columns.** A cell is a column of the current row and a range is the whole column, so add a `WHERE` clause if the table has rows outside the range. Cells from different rows need `LAG()` or `LEAD()`.
+- **Lookups in SQL need unique keys.** When a key appears twice, Excel takes the first row (the last one in an approximate match), but SQL can return either. Keep the lookup column unique, or add an `ORDER BY` on a column that holds the row order. The converter adds a note to `warnings` for these formulas.
 - **Errors in SQL are NULL.** `IFERROR` becomes `COALESCE`, and an `IF` without an else value gives `NULL` instead of `FALSE`.
 - **Decimals in SQL.** Store prices as `DECIMAL`. MySQL rounds a `DOUBLE` of 1.005 down, Excel rounds it up.
 - **Small differences.** `REPT` with a negative count gives empty text instead of an error, and in Python a date plus half a day loses the half day.
