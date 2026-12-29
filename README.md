@@ -154,6 +154,7 @@ An unknown function is kept as a call, marked with a `TODO` comment and returned
 - **Lookups in SQL need unique keys.** When a key appears twice, Excel takes the first row (the last one in an approximate match), but SQL can return either. Keep the lookup column unique, or add an `ORDER BY` on a column that holds the row order. The converter adds a note to `warnings` for these formulas.
 - **Errors in SQL are NULL.** `IFERROR` becomes `COALESCE`, and an `IF` without an else value gives `NULL` instead of `FALSE`.
 - **Decimals in SQL.** Store prices as `DECIMAL`. MySQL rounds a `DOUBLE` of 1.005 down, Excel rounds it up.
+- **Dates before March 1, 1900.** Excel counts February 29, 1900, a day that never existed. The generated code uses the real calendar, so a difference that crosses that day is one lower than in Excel, and weekdays before it are one day later.
 - **Small differences.** `REPT` with a negative count gives empty text instead of an error, and in Python a date plus half a day loses the half day.
 
 Check generated code before it handles money, like any other code you didn't write yourself.
