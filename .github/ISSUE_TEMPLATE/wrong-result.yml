@@ -1,0 +1,71 @@
+name: Wrong result
+description: The generated code gives a different answer than Excel or Google Sheets
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please copy the real values, not the formatted ones. A cell can show 12.35 and hold 12.345, or show 10% and hold 0.1.
+
+        In a copy of your sheet, set the cells to **General** format first and make the columns wide enough. Dates turn into numbers, and that's fine.
+
+        Issues are public, so replace any private data with made-up values that still show the problem.
+  - type: textarea
+    id: formula
+    attributes:
+      label: Formula
+      placeholder: =ROUND(A2*B2,2)
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: inputs
+    attributes:
+      label: Values in the cells it uses
+      description: In General format. Say if a cell is blank or holds a number stored as text.
+      placeholder: |
+        A2 = 12.345
+        B2 = 0.1
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Result in the spreadsheet
+      description: 'In General format, or the error, such as #N/A.'
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Result of the generated code
+      description: The value or the error message.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: output
+    attributes:
+      label: Output
+      options:
+        - JavaScript
+        - Python
+        - PHP
+        - SQL (MySQL or MariaDB)
+        - SQL (PostgreSQL)
+        - SQL (SQL Server)
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The package version, or "devpack.app" if you used the website, and your spreadsheet app.
+      placeholder: 0.1.1, Excel 365
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Options you set, such as ignoreCase, or the generated code.
