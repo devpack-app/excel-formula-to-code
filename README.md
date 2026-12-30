@@ -152,6 +152,7 @@ An unknown function is kept as a call, marked with a `TODO` comment and returned
 - **TEXT** understands formats such as `0.00`, `#,##0`, `0%`, `$#,##0.00` and `yyyy-mm-dd`, not every custom format.
 - **SQL works on columns.** A cell is a column of the current row and a range is the whole column, so add a `WHERE` clause if the table has rows outside the range. Cells from different rows need `LAG()` or `LEAD()`.
 - **Lookups in SQL need unique keys.** When a key appears twice, Excel takes the first row (the last one in an approximate match), but SQL can return either. Keep the lookup column unique, or add an `ORDER BY` on a column that holds the row order. The converter adds a note to `warnings` for these formulas.
+- **Cells that already hold an error.** `IFERROR` and `ISERROR` catch errors that happen inside the formula, not error values you pass in. The text `"#N/A"` is treated like any other text, so `IFERROR(A2,0)` returns it and `SUM` skips it. Check for error values before you call the generated code.
 - **Errors in SQL are NULL.** `IFERROR` becomes `COALESCE`, and an `IF` without an else value gives `NULL` instead of `FALSE`.
 - **Decimals in SQL.** Store prices as `DECIMAL`. MySQL rounds a `DOUBLE` of 1.005 down, Excel rounds it up.
 - **Dates before March 1, 1900.** Excel counts February 29, 1900, a day that never existed. The generated code uses the real calendar, so a difference that crosses that day is one lower than in Excel, and weekdays before it are one day later.
