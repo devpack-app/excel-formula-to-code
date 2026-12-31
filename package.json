@@ -1,6 +1,6 @@
 {
   "name": "excel-formula-to-code",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Convert Excel formulas to readable JavaScript, Python, PHP and SQL (MySQL, PostgreSQL, SQL Server). Library and command line tool, zero dependencies.",
   "type": "module",
   "main": "./index.js",

@@ -111,18 +111,18 @@ Use single quotes: in bash and PowerShell, `$A$1` inside double quotes is read a
 
 ## How it is tested
 
-I put 549 formulas into a real copy of Excel 2016, over a sheet with awkward data: negative numbers, blanks, text that looks like a number, leap days, wildcard characters and mixed columns. The tests run the generated code on the same data and compare the results, value by value.
+I put 571 formulas into a real copy of Excel 2016, over a sheet with awkward data: negative numbers, blanks, text that looks like a number, leap days, wildcard characters and mixed columns. The tests run the generated code on the same data and compare the results, value by value.
 
 | Output | Ran on | Same result as Excel |
 | --- | --- | --- |
-| JavaScript | Node.js 24 | 546 of 547 |
-| Python | 3.15 | 545 of 547 |
-| PHP | 7.4 and 8.1 | 546 of 547 |
-| SQL, MySQL dialect | MySQL 5.7 and MariaDB 10.3 | 474 of 510 |
-| SQL, SQL Server dialect | SQL Server 2008 | 403 of 435 |
-| SQL, PostgreSQL dialect | PostgreSQL 19 (PGlite) | 433 of 512 |
+| JavaScript | Node.js 24 | 569 of 570 |
+| Python | 3.15 | 568 of 570 |
+| PHP | 7.4 and 8.1 | 569 of 570 |
+| SQL, MySQL dialect | MySQL 5.7 and MariaDB 10.3 | 497 of 533 |
+| SQL, SQL Server dialect | SQL Server 2008 | 426 of 458 |
+| SQL, PostgreSQL dialect | PostgreSQL 19 (PGlite) | 456 of 535 |
 
-- The two formulas missing from the first rows use `SUMSQ` and `PMT`, which are not translated. For SQL, 37 to 39 formulas are not translated.
+- The formula missing from the first rows uses `SUMSQ`, which is not translated. For SQL, 36 to 38 formulas are not translated.
 - Every mismatch is listed with its reason in [`test/known.mjs`](test/known.mjs). A large group in SQL comes from one test column that mixes numbers, text and `TRUE`, which a database column can't hold.
 - PostgreSQL has the most mismatches because it is the strictest. It compares two text columns with case (20 formulas), doesn't accept a number as a condition, and stops the query on `SQRT(-1)` or on text that isn't a number.
 - 75 more SQL Server formulas use `CONCAT`, `FORMAT`, `TRY_CAST`, `EOMONTH`, `STRING_AGG` or `OFFSET … FETCH`. My test server is too old for those, so that output is **not verified**.
@@ -134,7 +134,7 @@ Run `npm test`. Python and PHP are used when they are installed, and [`test/sql.
 
 - **Logic:** AND, CHOOSE, FALSE, IF, IFERROR, IFNA, IFS, ISBLANK, ISERR, ISERROR, ISEVEN, ISNA, ISNUMBER, ISODD, ISTEXT, LET, NOT, OR, SWITCH, TRUE, XOR
 - **Totals and statistics:** AVERAGE, AVERAGEIF, AVERAGEIFS, COUNT, COUNTA, COUNTBLANK, COUNTIF, COUNTIFS, LARGE, MAX, MAXIFS, MEDIAN, MIN, MINIFS, PRODUCT, RANK, RANK.EQ, SMALL, STDEV, STDEV.P, STDEV.S, STDEVP, SUM, SUMIF, SUMIFS, SUMPRODUCT, VAR, VAR.P, VAR.S, VARP
-- **Math:** ABS, CEILING, CEILING.MATH, EXP, FLOOR, FLOOR.MATH, INT, LN, LOG, LOG10, MOD, PI, POWER, QUOTIENT, RAND, RANDBETWEEN, ROUND, ROUNDDOWN, ROUNDUP, SIGN, SQRT, TRUNC
+- **Math:** ABS, CEILING, CEILING.MATH, EXP, FLOOR, FLOOR.MATH, INT, LN, LOG, LOG10, MOD, PI, PMT, POWER, QUOTIENT, RAND, RANDBETWEEN, ROUND, ROUNDDOWN, ROUNDUP, SIGN, SQRT, TRUNC
 - **Text:** CHAR, CONCAT, CONCATENATE, EXACT, FIND, LEFT, LEN, LOWER, MID, PROPER, REPLACE, REPT, RIGHT, SEARCH, SUBSTITUTE, TEXT, TEXTJOIN, TRIM, UPPER, VALUE
 - **Dates:** DATE, DATEDIF, DAY, DAYS, EDATE, EOMONTH, MONTH, NOW, TODAY, WEEKDAY, YEAR
 - **Lookup:** INDEX, MATCH, VLOOKUP, XLOOKUP

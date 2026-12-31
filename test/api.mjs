@@ -84,6 +84,18 @@ test('duplicate keys: the generated JavaScript takes the same row as Excel', () 
   assert.equal(run('=VLOOKUP(A2,Products!A:C,3,TRUE)', 'A100', rows), 12);
 });
 
+test('PMT: Excel signs, a zero rate and a stopped negative rate', () => {
+  const run = f => new Function(convert(f).code + 'return calculate();')();
+  assert.equal(run('PMT(0.06/12,360,200000)').toFixed(2), '-1199.10');
+  assert.equal(run('-PMT(0,12,1200)'), 100);
+  assert.throws(() => run('PMT(-1,12,1000)'), /#NUM!/);
+  // a decimal division would cut the monthly rate to 0.004167, and -- starts a comment
+  const sql = convert('PMT(B2/12,-C2,A2)', { to: 'sql' }).code;
+  assert.match(sql, /col_b \/ 12e0/);
+  assert.doesNotMatch(sql, /--/);
+  assert.deepEqual(convert('PMT(B2,C2)').unsupported, ['PMT']);
+});
+
 test('ignoreCase', () => {
   assert.equal(js('=A1="north"', ['North']), false);
   assert.equal(js('=A1="north"', ['North'], { ignoreCase: true }), true);

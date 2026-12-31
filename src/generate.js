@@ -20,7 +20,7 @@ const RESERVED = {
 };
 
 // Functions whose arguments are single values, so a range inside them means "do this for every row".
-const EACH = words('IF IFS SWITCH CHOOSE NOT IFERROR IFNA ISBLANK ISNUMBER ISTEXT ISERROR ISERR ISNA ISEVEN ISODD ROUND ROUNDUP ROUNDDOWN TRUNC QUOTIENT INT ABS SIGN SQRT EXP LN LOG LOG10 POWER MOD CEILING FLOOR CEILING.MATH FLOOR.MATH LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT VALUE EXACT TEXT CHAR YEAR MONTH DAY DATE EDATE EOMONTH DAYS DATEDIF WEEKDAY');
+const EACH = words('IF IFS SWITCH CHOOSE NOT IFERROR IFNA ISBLANK ISNUMBER ISTEXT ISERROR ISERR ISNA ISEVEN ISODD ROUND ROUNDUP ROUNDDOWN TRUNC QUOTIENT INT ABS SIGN SQRT EXP LN LOG LOG10 POWER MOD CEILING FLOOR CEILING.MATH FLOOR.MATH PMT LEFT RIGHT MID LEN UPPER LOWER PROPER TRIM SUBSTITUTE REPLACE FIND SEARCH REPT VALUE EXACT TEXT CHAR YEAR MONTH DAY DATE EDATE EOMONTH DAYS DATEDIF WEEKDAY');
 export function takesValue(name, i) {
   if (EACH.has(name)) return true;
   switch (name) {
@@ -414,6 +414,11 @@ export function generate(ast, opts) {
     FLOOR: stepped('floor'),
     'CEILING.MATH': stepped('ceil', true),
     'FLOOR.MATH': stepped('floor', true),
+    PMT(a) {
+      if (a.length < 3) return null;
+      const future = arg(a, 3), atStart = arg(a, 4), zero = I('0');
+      return N(help('pmt', num(a[0]), num(a[1]), arg(a, 2) ? num(a[2]) : zero, future ? num(future) : atStart && zero, atStart));
+    },
     ISEVEN: a => parity(a[0], '==='),
     ISODD: a => parity(a[0], '!=='),
     RAND: () => (py && imp('random'), N(pick('Math.random()', 'random.random()', 'mt_rand() / mt_getrandmax()'), php ? P.MUL : P.ATOM)),

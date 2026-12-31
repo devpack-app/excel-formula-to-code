@@ -412,6 +412,7 @@ export function generateSql(ast, opts) {
     FLOOR: n => stepped('FLOOR', n),
     'CEILING.MATH': n => stepped('CEILING', n, true),
     'FLOOR.MATH': n => stepped('FLOOR', n, true),
+    PMT: payment,
     ISEVEN: n => parity(n, '='),
     ISODD: n => parity(n, '<>'),
     RAND: () => N(pg ? 'RANDOM()' : 'RAND()'),
@@ -685,6 +686,44 @@ export function generateSql(ast, opts) {
     if (s.c === '1') return N(`${fn}(${x.c})`);
     const step = positive ? (literal(s) ? s : N(`ABS(${/^-[\d.]+$/.test(s.c) ? s.c.slice(1) : s.c})`)) : s;
     return N(`${fn}(${my ? '' : '1.0 * '}${w(x, P.MUL)} / ${w(step, P.MUL + 1)}) * ${w(step, P.MUL + 1)}`, P.MUL);
+  }
+  // Interest needs floating point all the way: 0.05 / 12 as a DECIMAL is cut to 0.004167
+  function real(n) {
+    if (n.t === 'pct') return N(`${w(real(n.e), P.MUL)} / 100e0`, P.MUL);
+    if (n.t !== 'bin' || !'+-*/'.includes(n.op)) return abs(n);
+    const x = real(n.l), y = real(n.r);
+    if (n.op !== '/') return math(n.op, x, y);
+    return literal(y) && Number(y.c) ? N(`${w(x, P.MUL)} / ${y.c}e0`, P.MUL) : N(`1e0 * ${w(x, P.MUL)} / ${my ? w(y, P.MUL + 1) : `NULLIF(${y.c}, 0)`}`, P.MUL);
+  }
+  // The value of an argument without references, or null
+  const constant = n => {
+    if (!n || n.t === 'empty') return 0;
+    if (n.t === 'num') return n.v;
+    if (n.t === 'bool') return Number(n.v);
+    const [x, y] = n.t === 'bin' ? [constant(n.l), constant(n.r)] : n.t === 'un' || n.t === 'pct' ? [constant(n.e), 0] : [null, null];
+    if (x === null || y === null) return null;
+    if (n.t !== 'bin') return n.t === 'pct' ? x / 100 : n.op === '-' ? -x : x;
+    return { '+': x + y, '-': x - y, '*': x * y, '/': x / y }[n.op] ?? null;
+  };
+  function payment(n) {
+    if (n.length < 3) return null;
+    const [r0, n0, pv0, fv0, type0] = n.map(constant), rate = real(n[0]), count = abs(n[1]), pv = abs(n[2]);
+    const periods = my || n0 ? count : N(`NULLIF(${count.c}, 0)`);
+    const fv = fv0 === 0 || !n[3] ? null : abs(n[3]);
+    const times = (amount, more) => N(/^-\d[\d.]*$/.test(amount.c) ? `1e0 * ${amount.c.slice(1)}${more}` : `-1e0 * ${w(amount, P.MUL)}${more}`, P.MUL);
+    const flat = times(!fv ? pv : pv0 === 0 ? fv : N(`${w(pv, P.ADD)} + ${w(fv, P.ADD + 1)}`, P.ADD), ` / ${w(periods, P.MUL + 1)}`);
+    if (r0 === 0) return flat;
+    const discount = `POWER(1e0 + ${w(rate, P.ADD + 1)}, -${periods.c.startsWith('-') ? `(${periods.c})` : w(periods, P.UN)})`;
+    const later = fv && N(`${w(fv, P.MUL)} * ${discount}`, P.MUL);
+    const amount = !fv ? pv : pv0 === 0 ? later : N(`${w(pv, P.ADD)} + ${later.c}`, P.ADD);
+    let below = `1 - ${discount}`;
+    if (n[4] && type0 !== 0) {
+      const type = gen(n[4]), start = `1 + ${w(rate, P.ADD + 1)}`;
+      below = `(${below}) * (${type0 !== null ? start : when(type.b ? cond(type).c : `${w(type, P.CMP + 1)} <> 0`, start, 1)})`;
+    }
+    const loan = times(amount, ` * ${w(rate, P.MUL + 1)} / (${below})`);
+    if (r0 !== null && r0 > -1) return loan;
+    return N(`CASE WHEN ${w(rate, P.CMP + 1)} = 0 THEN ${flat.c} WHEN ${w(rate, P.CMP + 1)} > -1 THEN ${loan.c} END`);
   }
   function parity(n, op) {
     const x = by(`TRUNCATE(${abs(n[0]).c}, 0)`, `TRUNC(${abs(n[0]).c})`, `CAST(${abs(n[0]).c} AS INT)`);

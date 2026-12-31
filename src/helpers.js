@@ -146,6 +146,13 @@ function roundTo(method, value, digits) {
     roundDown: [['roundTo'], r`function roundDown(value, digits = 0) {
   return roundTo('floor', value, digits);
 }`],
+    pmt: [[], r`// Loan payment per period. Like Excel: money you pay is negative, and a zero rate just splits the amount
+function pmt(rate, periods, present, future = 0, atStart = 0) {
+  if (rate <= -1) throw new Error('#NUM!');
+  if (!rate) return -(present + future) / periods;
+  const discount = (1 + rate) ** -periods;
+  return -(present + future * discount) * rate / ((1 - discount) * (atStart ? 1 + rate : 1));
+}`],
     ceiling: [[], r`function ceiling(value, step) {
   return step === 0 ? 0 : Math.ceil(Number((value / step).toPrecision(15))) * step;
 }`],
@@ -396,6 +403,14 @@ function matchesText(value, wanted) {
     return round_to(value, digits, ROUND_UP)`, ['from decimal import ROUND_UP']],
     round_down: [['round_to'], r`def round_down(value, digits=0):
     return round_to(value, digits, ROUND_DOWN)`, ['from decimal import ROUND_DOWN']],
+    pmt: [[], r`def pmt(rate, periods, present, future=0, at_start=0):
+    """Loan payment per period. Like Excel: money you pay is negative, and a zero rate just splits the amount."""
+    if not rate:
+        return -(present + future) / periods
+    if rate <= -1:
+        raise ValueError('#NUM!')
+    discount = (1 + rate) ** -periods
+    return -(present + future * discount) * rate / ((1 - discount) * (1 + rate if at_start else 1))`],
     ceiling: [[], r`def ceiling(value, step):
     return math.ceil(float(format(value / step, '.15g'))) * step if step else 0`, ['math']],
     floor: [[], r`def floor(value, step):
@@ -716,6 +731,18 @@ function round_to(string $method, $value, int $digits)
     round_down: [['round_to'], r`function round_down($value, int $digits = 0)
 {
     return round_to('floor', $value, $digits);
+}`],
+    pmt: [[], r`// Loan payment per period. Like Excel: money you pay is negative, and a zero rate just splits the amount
+function pmt($rate, $periods, $present, $future = 0, $atStart = 0)
+{
+    if ($rate <= -1) {
+        throw new \OutOfRangeException('#NUM!');
+    }
+    if (!$rate) {
+        return -($present + $future) / $periods;
+    }
+    $discount = (1 + $rate) ** -$periods;
+    return -($present + $future * $discount) * $rate / ((1 - $discount) * ($atStart ? 1 + $rate : 1));
 }`],
     ceiling: [[], r`function ceiling($value, $step)
 {
